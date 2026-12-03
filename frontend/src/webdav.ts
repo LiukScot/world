@@ -118,10 +118,29 @@ export async function listBackups(target: DavTarget): Promise<string[]> {
   return parseBackupList(text);
 }
 
-/** Uploads one database file, then deletes all but the newest KEEP_BACKUPS. */
-export async function uploadBackup(target: DavTarget, database: Uint8Array, now = new Date()): Promise<void> {
+/**
+ * Uploads one database file, then deletes all but the newest KEEP_BACKUPS.
+ * An `automatic` upload rejects, uploading nothing, when the folder already
+ * holds a backup for `now`'s day, or, on a database's first backup, any backup.
+ */
+export async function uploadBackup(
+  target: DavTarget,
+  database: Uint8Array,
+  now = new Date(),
+  automatic?: { firstBackup: boolean },
+): Promise<void> {
   await ensureFolder(target);
-  await expectOk("PUT", folderUrl(target) + backupFileName(now), target, {
+  const name = backupFileName(now);
+  if (automatic) {
+    const existing = await listBackups(target);
+    if (existing.includes(name)) {
+      throw new Error(`The WebDAV folder already has today's backup (${name}). To replace it with this device's data, press "Back up now".`);
+    }
+    if (automatic.firstBackup && existing.length > 0) {
+      throw new Error(`The WebDAV folder already has backups from another install. Restore one, or press "Back up now" to back up this device's data there.`);
+    }
+  }
+  await expectOk("PUT", folderUrl(target) + name, target, {
     headers: { "Content-Type": "application/octet-stream" },
     body: database,
   });

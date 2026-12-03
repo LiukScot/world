@@ -97,7 +97,10 @@ folder, username and password, turn on "Back up every day" and press Save.
 "Back up now" uploads at once and shows any error. iOS does not run apps on a
 timer, so the daily backup runs when you open the app and the last one is more
 than a day old. Each backup is the whole database, named
-`world-YYYY-MM-DD.sqlite`; the folder keeps the newest 30. The password is
+`world-YYYY-MM-DD.sqlite`; the folder keeps the newest 30. The daily backup
+never replaces a file already made that day, and a new install's first daily
+backup does not go into a folder that already has backups; "Back up now" does
+both. The password is
 stored in the iPhone Keychain and is not part of the backup.
 
 **Restore from WebDAV.** On a new install, enter the same WebDAV settings in
