@@ -38,7 +38,7 @@ const SKIP_TRADES = "ETF trades (the robo reinvesting money already counted at t
  * the opening and the closing value. The portfolio breakdown further down
  * repeats `Total` with the closing figure alone.
  */
-function euroSummaryTotals(lines: string[]): { start: number; end: number } {
+function euroSummaryTotals(lines: string[]): { start: number; end: number; cashStart: number; cashEnd: number } {
   const from = lines.findIndex((line) => line.startsWith("EUR Account summary"));
   if (from < 0) throw new StatementError("No EUR account summary in this statement");
   const until = lines.findIndex((line, i) => i > from && line.startsWith("EUR Portfolio breakdown"));
@@ -57,7 +57,7 @@ function euroSummaryTotals(lines: string[]): { start: number; end: number } {
   if (Math.abs(closing - end) > TOLERANCE) {
     throw new StatementError(`Positions and cash add up to €${closing}, but the statement totals €${end}`);
   }
-  return { start, end };
+  return { start, end, cashStart: cash[0], cashEnd: cash[1] };
 }
 
 export function parseRobo(lines: string[]): ParsedStatement {
@@ -68,7 +68,7 @@ export function parseRobo(lines: string[]): ParsedStatement {
     return isoDate(day, month, year, EN_MONTHS);
   };
 
-  const { start, end } = euroSummaryTotals(lines);
+  const { start, end, cashStart, cashEnd } = euroSummaryTotals(lines);
   const from = lines.findIndex((line) => line.startsWith("EUR Transactions"));
   if (from < 0) throw new StatementError("No EUR transactions in this statement");
 
@@ -77,6 +77,7 @@ export function parseRobo(lines: string[]): ParsedStatement {
   let topUps = 0;
   let dividends = 0;
   let fees = 0;
+  let traded = 0;
 
   for (const line of lines.slice(from + 1)) {
     const date = line.match(ROBO_TX_LINE);
@@ -91,6 +92,12 @@ export function parseRobo(lines: string[]): ParsedStatement {
       continue;
     }
     if (line.includes("Trade - Market")) {
+      // Price, value, fees, commission: only the cash check below needs them.
+      const [, tradeValue, tradeFees = 0, commission = 0] = amounts(line, EN_AMOUNT);
+      if (tradeValue === undefined) throw unclassified(line);
+      const side = line.includes(" Sell ") ? 1 : line.includes(" Buy ") ? -1 : 0;
+      if (side === 0) throw unclassified(line);
+      traded += side * tradeValue - tradeFees - commission;
       countSkip(skipped, SKIP_TRADES);
       continue;
     }
@@ -110,6 +117,16 @@ export function parseRobo(lines: string[]): ParsedStatement {
     } else {
       throw unclassified(line);
     }
+  }
+
+  // A statement generated on its own end date counts that day's top-up and fee
+  // in the summary but leaves them out of the list, and the plug below would
+  // book the missing top-up as a market gain. The cash column exposes it.
+  const unexplainedCash = round2(cashEnd - cashStart - topUps - dividends - fees - traded);
+  if (Math.abs(unexplainedCash) > TOLERANCE) {
+    throw new StatementError(
+      `The statement's cash changes by €${unexplainedCash} more than its transactions explain. Its summary includes movements its list leaves out, as happens when a statement ends on the day it is generated. Export one that ends yesterday or earlier.`,
+    );
   }
 
   const periodTo = toIso(period[2]);

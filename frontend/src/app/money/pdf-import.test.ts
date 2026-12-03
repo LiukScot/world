@@ -24,11 +24,11 @@ const ROBO = [
   "Via Milite Ignoto 16Period 11 Nov 2025 - 12 Sep 2026",
   "EUR Account summary",
   "Starting Ending",
-  "Positions Value €100.00 €520.00",
-  "Cash value* €0 €30.00",
+  "Positions Value €100.00 €450.14",
+  "Cash value* €0 €99.86",
   "Total €100.00 €550.00",
   "EUR Portfolio breakdown",
-  "SPPY Example Equity ETF IE00BH4GPZ28 20.51841405 €48.54 €520.00 94.55%",
+  "SPPY Example Equity ETF IE00BH4GPZ28 9.27359291 €48.54 €450.14 81.84%",
   "Total €550.00",
   "EUR Transactions",
   "Date Symbol Type Quantity Price Side Value Fees Commission",
@@ -188,6 +188,15 @@ describe("robo statement", () => {
   it("refuses a summary that states one figure where it should state two", () => {
     const broken = ROBO.map((line) => (line.startsWith("Positions Value") ? "Positions Value €520.00" : line));
     expect(() => parseStatement([asPage(broken)])).toThrow(/both positions and cash/);
+  });
+
+  it("refuses a summary whose cash includes a top-up the list leaves out", () => {
+    // Revolut generated on the period's last day: the €100 top-up and €1.37 fee
+    // of that day reach the closing figures but not the transaction list.
+    const sameDay = ROBO.map((line) =>
+      line.startsWith("Cash value*") ? "Cash value* €0 €198.49" : line.startsWith("Total €100.00") ? "Total €100.00 €648.63" : line,
+    );
+    expect(() => parseStatement([asPage(sameDay)])).toThrow(/€98.63 more than its transactions explain/);
   });
 
   it("refuses a top-up whose amount it cannot read", () => {
