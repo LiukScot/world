@@ -58,6 +58,46 @@ describe("uploadBackup", () => {
     expect(calls[4].url).toBe(`${folderUrl(target)}${existing[0]}`);
   });
 
+  describe("automatic", () => {
+    // A fresh install whose daily backup runs before the restore would
+    // otherwise put its empty database first in the restore list.
+    function stubFolder(names: string[]): string[] {
+      const methods: string[] = [];
+      vi.stubGlobal(
+        "fetch",
+        vi.fn(async (_url: string, init: RequestInit) => {
+          methods.push(init.method ?? "GET");
+          if (init.method === "PROPFIND") return new Response(listing(names), { status: 207 });
+          return new Response(null, { status: 201 });
+        }),
+      );
+      return methods;
+    }
+    const feb2 = new Date(2026, 1, 2);
+
+    test("leaves a backup already made today in place", async () => {
+      const methods = stubFolder(["world-2026-02-02.sqlite"]);
+      await expect(uploadBackup(target, new Uint8Array([1]), feb2, { firstBackup: false })).rejects.toThrow("already has today's backup");
+      expect(methods).not.toContain("PUT");
+    });
+
+    test("does not start a new database's backups in a folder that has some", async () => {
+      const methods = stubFolder(["world-2026-02-01.sqlite"]);
+      await expect(uploadBackup(target, new Uint8Array([1]), feb2, { firstBackup: true })).rejects.toThrow("backups from another install");
+      expect(methods).not.toContain("PUT");
+    });
+
+    test("uploads a day's first backup of a database already backed up, or into an empty folder", async () => {
+      const continuing = stubFolder(["world-2026-02-01.sqlite"]);
+      await uploadBackup(target, new Uint8Array([1]), feb2, { firstBackup: false });
+      expect(continuing).toContain("PUT");
+
+      const fresh = stubFolder([]);
+      await uploadBackup(target, new Uint8Array([1]), feb2, { firstBackup: true });
+      expect(fresh).toContain("PUT");
+    });
+  });
+
   test("reports rejected credentials and uploads nothing", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
     await expect(uploadBackup(target, new Uint8Array([1]))).rejects.toThrow("rejected the username or password");

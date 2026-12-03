@@ -64,9 +64,9 @@ async function recordResult(result: { ok: boolean; error?: string }): Promise<vo
 }
 
 /** Uploads the database now and records the outcome. Rejects with the reason on failure. */
-async function runBackup(settings: WebdavSettings): Promise<void> {
+async function runBackup(settings: WebdavSettings, automatic: boolean): Promise<void> {
   try {
-    await uploadBackup(await targetFor(settings), (await localDatabase()).snapshot());
+    await uploadBackup(await targetFor(settings), (await localDatabase()).snapshot(), new Date(), automatic ? { firstBackup: settings.lastSuccessAt === null } : undefined);
   } catch (error) {
     // The upload error is what the user needs to see, even if recording it fails.
     await recordResult({ ok: false, error: getErrorMessage(error).slice(0, 500) }).catch((recordError: unknown) =>
@@ -103,7 +103,9 @@ export function useAutoBackup(): void {
       try {
         const settings = await fetchSettings();
         if (!isBackupDue(settings, new Date())) return;
-        await runBackup(settings);
+        // A fresh install runs this before its restore; its empty database
+        // must not replace or outrank the backups it is about to restore.
+        await runBackup(settings, true);
       } catch (error) {
         toast.error(`Automatic backup failed: ${getErrorMessage(error)}`);
       } finally {
@@ -155,7 +157,7 @@ export function useWebdavBackup() {
   const backupNowMutation = useMutation({
     mutationFn: async (form: WebdavForm) => {
       await saveSettings(form);
-      await runBackup(await fetchSettings());
+      await runBackup(await fetchSettings(), false);
     },
     onSuccess: () => toast.success("Backup uploaded"),
     onError: (error) => toast.error(getErrorMessage(error)),

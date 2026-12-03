@@ -184,7 +184,11 @@ and the page's CSP allows only its own origin.
 
 iOS gives an app no reliable timer. The check runs when the app opens or
 returns to the foreground: a backup is due 24 hours after the last success,
-and a failure is retried at most once an hour. After an upload, all but the
+and a failure is retried at most once an hour. The automatic upload refuses
+to replace a file already made that day, and a database's first automatic
+upload refuses a folder that already has backups. A fresh install that backs
+up before its restore therefore cannot overwrite the real backup, nor put an
+empty database first in the restore list. "Back up now" skips both checks. After an upload, all but the
 30 newest `world-YYYY-MM-DD.sqlite` files in the folder are deleted.
 
 A restore downloads one file, opens it with sql.js to run the migrations,
