@@ -79,7 +79,7 @@ export function getLocalDatabase(): LocalDatabase {
  */
 export async function startLocalBackend(): Promise<void> {
   const storage = Capacitor.isNativePlatform() ? fileStorage : await browserStorage();
-  const [SQL, saved] = await Promise.all([initSqlJs({ locateFile: () => wasmUrl }), storage.load()]);
+  const [SQL, saved] = await Promise.all([initSqlJs({ locateFile: () => wasmUrl, useOldExtensionFunctions: true }), storage.load()]);
   const app = createLocalApp(saved ? new SQL.Database(saved) : new SQL.Database());
 
   // Saves run one at a time, each exporting when its turn comes, so an older
