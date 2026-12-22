@@ -26,6 +26,10 @@ updates:
       semver-major-days: 30
       semver-minor-days: 14
       semver-patch-days: 7
+    ignore:
+      # 0.15 needs Capacitor 9; the app is on Capacitor 8.
+      - dependency-name: "capacitor-secure-storage-plugin"
+        versions: [">=0.15.0"]
     groups:
       bun-minor-patch:
         patterns: ["*"]
